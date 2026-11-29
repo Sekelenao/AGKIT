@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -24,7 +24,7 @@ describe('DirectorySkillHandler', () => {
       instructions: '# Flink Streaming\n',
       companionFiles: [
         { relativePath: 'references/checklist.md', content: '- Check parallelism\n' },
-        { relativePath: 'scripts/check.sh', content: '#!/bin/sh\necho ok\n' },
+        { relativePath: 'scripts/check.sh', content: '#!/bin/sh\necho ok\n', mode: 0o755 },
       ],
     });
 
@@ -45,5 +45,10 @@ describe('DirectorySkillHandler', () => {
     await expect(
       readFile(join(tempDir, written[2]?.relativePath ?? ''), 'utf8'),
     ).resolves.toBe('#!/bin/sh\necho ok\n');
+
+    if (process.platform !== 'win32') {
+      const scriptStats = await stat(join(tempDir, written[2]?.relativePath ?? ''));
+      expect(scriptStats.mode & 0o777).toBe(0o755);
+    }
   });
 });

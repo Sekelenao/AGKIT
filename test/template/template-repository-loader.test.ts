@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -88,7 +88,11 @@ describe('TemplateRepositoryLoader', () => {
             description: 'Git commit conventions',
             instructions: '# Git Skill\n',
             companionFiles: [
-              { relativePath: 'references/examples.md', content: '# Examples\n' },
+              {
+                relativePath: 'references/examples.md',
+                content: '# Examples\n',
+                mode: expect.any(Number),
+              },
             ],
           },
         ],
@@ -254,5 +258,35 @@ describe('TemplateRepositoryLoader', () => {
     await symlink(outsideFile, join(repoDir, 'modules', 'base', 'skills', 'git', 'leak.txt'));
 
     await expect(loader.loadAll(repoDir)).rejects.toThrow(TemplateRepositoryError);
+  });
+
+  it('preserves file mode on loaded skill companion files', async () => {
+    await writeRepoFile(
+      repoDir,
+      join('modules', 'base', 'module.json'),
+      JSON.stringify({ display_name: 'Base', description: 'Base' }),
+    );
+    await writeRepoFile(
+      repoDir,
+      join('modules', 'base', 'skills', 'inspector', 'skill.json'),
+      JSON.stringify({ description: 'Inspector' }),
+    );
+    await writeRepoFile(
+      repoDir,
+      join('modules', 'base', 'skills', 'inspector', 'SKILL.md'),
+      '# Inspector\n',
+    );
+    const scriptPath = join(repoDir, 'modules', 'base', 'skills', 'inspector', 'scripts', 'run.py');
+    await writeRepoFile(repoDir, join('modules', 'base', 'skills', 'inspector', 'scripts', 'run.py'), '#!/usr/bin/env python3\n');
+    if (process.platform !== 'win32') {
+      await chmod(scriptPath, 0o755);
+    }
+
+    const modules = await loader.loadAll(repoDir);
+    const scriptFile = modules[0]?.skills[0]?.companionFiles[0];
+    expect(scriptFile?.relativePath).toBe('scripts/run.py');
+    if (process.platform !== 'win32') {
+      expect(scriptFile?.mode).toBe(0o755);
+    }
   });
 });

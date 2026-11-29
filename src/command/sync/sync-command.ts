@@ -1,4 +1,4 @@
-import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, chmod, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
 import type { Command } from 'commander';
 import type { GitRepositoryCache } from '../../git/git-repository-cache.js';
@@ -45,6 +45,7 @@ interface SyncCliOptions {
 interface DesiredFile {
   readonly content: string;
   readonly hash: string;
+  readonly mode?: number;
 }
 
 export class SyncCommand implements CliCommand {
@@ -124,7 +125,7 @@ export class SyncCommand implements CliCommand {
       const manifestHash = manifest.managed_files[posixPath];
 
       if (localContent === undefined) {
-        await this.writeLocalFile(options.targetDir, posixPath, desired.content);
+        await this.writeLocalFile(options.targetDir, posixPath, desired.content, desired.mode);
         createdFiles.push(posixPath);
         nextManagedFiles[posixPath] = desired.hash;
         continue;
@@ -132,13 +133,22 @@ export class SyncCommand implements CliCommand {
 
       const localHash = this.contentHasher.hash(localContent);
       if (localHash === desired.hash) {
-        unchangedFiles.push(posixPath);
+        const modeUpdated = await this.syncFileModeIfNeeded(
+          options.targetDir,
+          posixPath,
+          desired.mode,
+        );
+        if (modeUpdated) {
+          updatedFiles.push(posixPath);
+        } else {
+          unchangedFiles.push(posixPath);
+        }
         nextManagedFiles[posixPath] = desired.hash;
         continue;
       }
 
       if (manifestHash !== undefined && localHash === manifestHash) {
-        await this.writeLocalFile(options.targetDir, posixPath, desired.content);
+        await this.writeLocalFile(options.targetDir, posixPath, desired.content, desired.mode);
         updatedFiles.push(posixPath);
         nextManagedFiles[posixPath] = desired.hash;
         continue;
@@ -150,13 +160,13 @@ export class SyncCommand implements CliCommand {
         upstreamContent: desired.content,
       });
       if (resolution === 'overwrite') {
-        await this.writeLocalFile(options.targetDir, posixPath, desired.content);
+        await this.writeLocalFile(options.targetDir, posixPath, desired.content, desired.mode);
         updatedFiles.push(posixPath);
         nextManagedFiles[posixPath] = desired.hash;
       } else if (resolution === 'backup') {
         const backupPath = await this.allocateBackupPath(options.targetDir, posixPath);
         await this.writeLocalFile(options.targetDir, backupPath, localContent);
-        await this.writeLocalFile(options.targetDir, posixPath, desired.content);
+        await this.writeLocalFile(options.targetDir, posixPath, desired.content, desired.mode);
         backedUpFiles.push(backupPath);
         updatedFiles.push(posixPath);
         nextManagedFiles[posixPath] = desired.hash;
@@ -246,6 +256,7 @@ export class SyncCommand implements CliCommand {
         desired.set(posixPath, {
           content: skillFile.content,
           hash: this.contentHasher.hash(skillFile.content),
+          ...(skillFile.mode !== undefined ? { mode: skillFile.mode } : {}),
         });
       }
     }
@@ -347,10 +358,33 @@ export class SyncCommand implements CliCommand {
     targetDir: string,
     posixPath: string,
     content: string,
+    mode?: number,
   ): Promise<void> {
     const absolute = this.toAbsolutePath(targetDir, posixPath);
     await mkdir(dirname(absolute), { recursive: true });
     await writeFile(absolute, content, 'utf8');
+    if (mode !== undefined && process.platform !== 'win32') {
+      await chmod(absolute, mode);
+    }
+  }
+
+  private async syncFileModeIfNeeded(
+    targetDir: string,
+    posixPath: string,
+    mode?: number,
+  ): Promise<boolean> {
+    if (mode === undefined || process.platform === 'win32') {
+      return false;
+    }
+
+    const absolute = this.toAbsolutePath(targetDir, posixPath);
+    const currentStats = await stat(absolute);
+    if ((currentStats.mode & 0o777) === mode) {
+      return false;
+    }
+
+    await chmod(absolute, mode);
+    return true;
   }
 
   private async deleteLocalFile(targetDir: string, posixPath: string): Promise<void> {

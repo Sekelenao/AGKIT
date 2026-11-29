@@ -253,10 +253,14 @@ export class TemplateRepositoryLoader {
         const nested = await this.collectFilesRecursively(entryAbsolute, entryRelative);
         files.push(...nested);
       } else if (entry.isFile()) {
-        const content = await readFile(entryAbsolute, 'utf8');
+        const [content, stats] = await Promise.all([
+          readFile(entryAbsolute, 'utf8'),
+          lstat(entryAbsolute),
+        ]);
         files.push({
           relativePath: entryRelative,
           content,
+          mode: stats.mode & 0o777,
         });
       }
     }

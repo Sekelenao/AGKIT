@@ -1,14 +1,19 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import type { TemplateSkill } from '../../template/template-module.js';
 import type { RenderedFile } from '../rendered-file.js';
 import type { SkillHandler } from '../skill-handler.js';
+import { RenderedFileWriter } from './rendered-file-writer.js';
 
 export class DirectorySkillHandler implements SkillHandler {
   private readonly skillsRootDir: string;
+  private readonly fileWriter: RenderedFileWriter;
 
-  constructor(skillsRootDir: string) {
+  constructor(
+    skillsRootDir: string,
+    fileWriter: RenderedFileWriter = new RenderedFileWriter(),
+  ) {
     this.skillsRootDir = skillsRootDir;
+    this.fileWriter = fileWriter;
   }
 
   render(skill: TemplateSkill): readonly RenderedFile[] {
@@ -27,6 +32,7 @@ export class DirectorySkillHandler implements SkillHandler {
       files.push({
         relativePath: join(this.skillsRootDir, skill.name, ...segments),
         content: companion.content,
+        ...(companion.mode !== undefined ? { mode: companion.mode } : {}),
       });
     }
 
@@ -38,14 +44,7 @@ export class DirectorySkillHandler implements SkillHandler {
     skill: TemplateSkill,
   ): Promise<readonly RenderedFile[]> {
     const rendered = this.render(skill);
-
-    for (const file of rendered) {
-      const absolute = join(targetDir, file.relativePath);
-      await mkdir(dirname(absolute), { recursive: true });
-      await writeFile(absolute, file.content, 'utf8');
-    }
-
-    return rendered;
+    return this.fileWriter.writeAll(targetDir, rendered);
   }
 
   private formatSkillMarkdown(skill: TemplateSkill): string {

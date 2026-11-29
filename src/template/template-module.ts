@@ -3,6 +3,7 @@ import type { AgentCapability, AgentMode } from './agent-manifest.js';
 export interface SkillFile {
   readonly relativePath: string;
   readonly content: string;
+  readonly mode?: number;
 }
 
 export interface TemplateSkill {

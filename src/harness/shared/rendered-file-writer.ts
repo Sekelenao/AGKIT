@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { RenderedFile } from '../rendered-file.js';
 
@@ -8,11 +8,17 @@ export class RenderedFileWriter {
     files: readonly RenderedFile[],
   ): Promise<readonly RenderedFile[]> {
     for (const file of files) {
-      const absolute = join(targetDir, file.relativePath);
-      await mkdir(dirname(absolute), { recursive: true });
-      await writeFile(absolute, file.content, 'utf8');
+      await this.writeFile(join(targetDir, file.relativePath), file.content, file.mode);
     }
 
     return files;
+  }
+
+  async writeFile(absolutePath: string, content: string, mode?: number): Promise<void> {
+    await mkdir(dirname(absolutePath), { recursive: true });
+    await writeFile(absolutePath, content, 'utf8');
+    if (mode !== undefined && process.platform !== 'win32') {
+      await chmod(absolutePath, mode);
+    }
   }
 }

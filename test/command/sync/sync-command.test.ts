@@ -1,4 +1,4 @@
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { simpleGit } from 'simple-git';
@@ -270,5 +270,46 @@ describe('SyncCommand', () => {
     await expect(
       readFile(join(projectDir, 'AGENTS.md.20261122-193847-1.bak'), 'utf8'),
     ).resolves.toBe('# Second local edits\n');
+  });
+
+  it('preserves executable permissions on skill companion scripts during init and sync', async () => {
+    const checkScriptSrc = join(fixture.workDir, 'modules', 'base', 'skills', 'git', 'scripts', 'check.sh');
+    await mkdir(join(fixture.workDir, 'modules', 'base', 'skills', 'git', 'scripts'), {
+      recursive: true,
+    });
+    await writeFile(checkScriptSrc, '#!/bin/sh\necho check\n', 'utf8');
+    if (process.platform !== 'win32') {
+      await chmod(checkScriptSrc, 0o755);
+    }
+    await fixture.commitAndPush('add check script');
+
+    await initCommand.execute({
+      targetDir: projectDir,
+      harnessName: 'opencode',
+      moduleIds: ['base'],
+    });
+
+    const targetCheckScript = join(projectDir, '.opencode', 'skills', 'git', 'scripts', 'check.sh');
+    if (process.platform !== 'win32') {
+      expect((await stat(targetCheckScript)).mode & 0o111).not.toBe(0);
+    }
+
+    const lintScriptSrc = join(fixture.workDir, 'modules', 'base', 'skills', 'git', 'scripts', 'lint.sh');
+    await writeFile(lintScriptSrc, '#!/bin/sh\necho lint\n', 'utf8');
+    if (process.platform !== 'win32') {
+      await chmod(lintScriptSrc, 0o755);
+      await chmod(targetCheckScript, 0o644);
+    }
+    await fixture.commitAndPush('add lint script');
+
+    const syncResult = await syncCommand.execute({ targetDir: projectDir });
+    expect(syncResult.createdFiles).toContain('.opencode/skills/git/scripts/lint.sh');
+
+    const targetLintScript = join(projectDir, '.opencode', 'skills', 'git', 'scripts', 'lint.sh');
+    if (process.platform !== 'win32') {
+      expect((await stat(targetLintScript)).mode & 0o111).not.toBe(0);
+      expect(syncResult.updatedFiles).toContain('.opencode/skills/git/scripts/check.sh');
+      expect((await stat(targetCheckScript)).mode & 0o111).not.toBe(0);
+    }
   });
 });
