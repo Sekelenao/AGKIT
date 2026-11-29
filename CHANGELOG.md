@@ -12,7 +12,7 @@ All notable user-facing changes to this project are documented in this file.
 
 ---
 
-## [Unreleased]
+## [0.2.1]
 
 ### 🟢 Features & Enhancements
 - **Skill Companion File Permission Preservation**: Preserved POSIX file permissions (including the executable `+x` bit on `scripts/*`) when copying or synchronizing skill companion files via `agkit init` and `agkit sync`, and applied permission-only updates even when file content is unchanged.
