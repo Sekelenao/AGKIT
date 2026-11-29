@@ -85,7 +85,7 @@ Inside `modules/<module-id>/`, all artifact directories and files are optional e
 | ---          | --- | --- |
 | `module.json` | Yes | Module metadata (`display_name`, `description`). |
 | `ROOT.md` | No | Pure Markdown root instructions contributed by this module. |
-| `skills/<skill-id>/` | No | Must contain `skill.json` and `SKILL.md` (pure Markdown). Optional companion files (`references/`, `scripts/`, etc.) are copied as-is. |
+| `skills/<skill-id>/` | No | Must contain `skill.json` and `SKILL.md` (pure Markdown). Optional companion files (`references/`, `scripts/`, etc.) are copied as-is with their POSIX file permissions (including `+x`) preserved during `init` and `sync`. |
 | `agents/<agent-id>/` | No | Must contain `agent.json` and `PROMPT.md` (pure Markdown). |
 
 ### Harness Independence (Ports & Adapters)
